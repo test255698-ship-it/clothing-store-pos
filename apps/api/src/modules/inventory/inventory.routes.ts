@@ -2,6 +2,7 @@ import { Router } from 'express';
 import mongoose, { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import { asyncHandler } from '../../common/async-handler.js';
+import { objectIdQuery, paginationQuery, parseQuery } from '../../common/query.js';
 import { canAccessBranch } from '../../common/auth-context.js';
 import { ApiError } from '../../common/errors.js';
 import { requireAuth, requirePermission, scopedBranchIds } from '../../common/middleware/auth.js';
@@ -49,13 +50,13 @@ inventoryRouter.get(
   '/',
   requirePermission('inventory.view'),
   asyncHandler(async (req, res) => {
-    const branchIds = scopedBranchIds(req.user!, (req.query.branchId as string) || null);
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const limit = Math.min(200, Math.max(1, Number(req.query.limit ?? 50)));
+    const q = parseQuery(req, { ...paginationQuery(200, 50), branchId: objectIdQuery.optional(), onlyLow: z.enum(['true', 'false']).optional(), onlyOut: z.enum(['true', 'false']).optional() });
+    const branchIds = scopedBranchIds(req.user!, q.branchId ?? null);
+    const { page, limit } = q;
     const filter: Record<string, unknown> = {};
     if (branchIds) filter.branchId = { $in: branchIds };
-    if (req.query.onlyLow === 'true') filter.quantity = { $lte: 5 };
-    if (req.query.onlyOut === 'true') filter.quantity = 0;
+    if (q.onlyLow === 'true') filter.quantity = { $lte: 5 };
+    if (q.onlyOut === 'true') filter.quantity = 0;
     const [rows, total] = await Promise.all([
       Inventory.find(filter).sort({ quantity: 1 }).skip((page - 1) * limit).limit(limit).lean(),
       Inventory.countDocuments(filter),
@@ -73,7 +74,7 @@ inventoryRouter.get(
   '/alerts',
   requirePermission('inventory.view'),
   asyncHandler(async (req, res) => {
-    const branchIds = scopedBranchIds(req.user!, (req.query.branchId as string) || null);
+    const branchIds = scopedBranchIds(req.user!, parseQuery(req, { branchId: objectIdQuery.optional(), limit: z.coerce.number().int().min(1).max(200).optional() }).branchId ?? null);
     const filter: Record<string, unknown> = {};
     if (branchIds) filter.branchId = { $in: branchIds };
     const rows = await Inventory.find(filter).lean();
@@ -136,13 +137,13 @@ inventoryRouter.get(
   '/movements',
   requirePermission('inventory.view'),
   asyncHandler(async (req, res) => {
-    const branchIds = scopedBranchIds(req.user!, (req.query.branchId as string) || null);
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const limit = Math.min(200, Math.max(1, Number(req.query.limit ?? 50)));
+    const q = parseQuery(req, { ...paginationQuery(200, 50), branchId: objectIdQuery.optional(), variantId: objectIdQuery.optional(), type: z.string().trim().min(1).max(50).optional() });
+    const branchIds = scopedBranchIds(req.user!, q.branchId ?? null);
+    const { page, limit } = q;
     const filter: Record<string, unknown> = {};
     if (branchIds) filter.branchId = { $in: branchIds };
-    if (req.query.variantId) filter.variantId = req.query.variantId;
-    if (req.query.type) filter.type = req.query.type;
+    if (q.variantId) filter.variantId = q.variantId;
+    if (q.type) filter.type = q.type;
     const [movements, total] = await Promise.all([
       StockMovement.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
       StockMovement.countDocuments(filter),

@@ -85,13 +85,13 @@ authRouter.post(
     const env = envFromRequest(req);
     const rotated = await rotateSession(env, raw, sessionMeta(req));
     if (!rotated) {
-      clearAuthCookies(res);
+      clearAuthCookies(res, env);
       throw ApiError.unauthorized('انتهت الجلسة، سجّل الدخول من جديد');
     }
     const user = await User.findById(rotated.userId).lean();
     if (!user || !user.isActive) {
       await revokeAllUserSessions(rotated.userId);
-      clearAuthCookies(res);
+      clearAuthCookies(res, env);
       throw ApiError.unauthorized('الحساب غير مفعّل');
     }
     setAuthCookies(res, env, rotated);
@@ -104,7 +104,7 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const raw = (req.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE];
     await revokeSession(raw);
-    clearAuthCookies(res);
+    clearAuthCookies(res, envFromRequest(req));
     res.json({ success: true, data: { loggedOut: true } });
   }),
 );

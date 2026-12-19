@@ -5,6 +5,7 @@ import { Card, ErrorNote, Field, GhostButton, Modal, PageTitle, PrimaryButton, i
 import { apiGet, apiPost } from '../../lib/api';
 import { useAuth } from '../auth/auth';
 import { ReceiptView } from './Receipt';
+import { cartTotals } from './cart';
 
 interface ProductRow { id: string; name: string; sku: string; images: string[]; salePrice: number; totalStock: number }
 interface VariantRow { totalStock?: number; id: string; color: string; size: string; barcode: string; salePrice: number; stock: { branchId: string; quantity: number; reservedQuantity?: number }[] }
@@ -304,16 +305,11 @@ function CheckoutPanel({ cart, setCart, branchId, idempotencyKey, onSold }: {
     enabled: cart.length > 0,
   });
   const promo = promoPreview.data?.promotion ?? null;
-  const subtotal = useMemo(() => cart.reduce((s, l) => s + l.price * l.quantity, 0), [cart]);
-  const manualDiscount = Math.round((subtotal * discountPercent) / 100);
-  const discountTotal = promo
-    ? promo.stackableWithManual
-      ? Math.min(subtotal, manualDiscount + promo.discount)
-      : Math.max(manualDiscount, promo.discount)
-    : manualDiscount;
-  const total = subtotal - discountTotal;
   const paid = toMinor(Number(cash || 0)) + toMinor(Number(bank || 0)) + toMinor(Number(card || 0));
-  const remaining = total - paid;
+  const { subtotal, discountTotal, total, remaining } = useMemo(
+    () => cartTotals({ lines: cart, discountPercent, promotion: promo, paidMinor: paid }),
+    [cart, discountPercent, promo, paid],
+  );
 
   const createCustomer = useMutation({
     mutationFn: () => apiPost<Customer>('/api/v1/customers', { name: newCustomer }),

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import { asyncHandler } from '../../common/async-handler.js';
+import { escapeRegExp, objectIdQuery, paginationQuery, parseQuery, searchQuery } from '../../common/query.js';
 import { canAccessBranch, hasPermission } from '../../common/auth-context.js';
 import { ApiError } from '../../common/errors.js';
 import { requireAuth, requirePermission, scopedBranchIds } from '../../common/middleware/auth.js';
@@ -158,9 +159,9 @@ customerRouter.get(
   '/',
   requirePermission('customers.view'),
   asyncHandler(async (req, res) => {
-    const search = String(req.query.search ?? '').trim();
+    const { search = '' } = parseQuery(req, { search: searchQuery });
     const filter: Record<string, unknown> = {};
-    if (search) filter.$or = [{ name: new RegExp(search, 'i') }, { phone: new RegExp(search, 'i') }];
+    if (search) filter.$or = [{ name: new RegExp(escapeRegExp(search), 'i') }, { phone: new RegExp(escapeRegExp(search), 'i') }];
     const customers = await Customer.find(filter).sort({ name: 1 }).limit(100).lean();
     res.json({ success: true, data: customers.map((c) => serializeCustomer(c as unknown as Record<string, unknown>)) });
   }),
@@ -345,12 +346,12 @@ saleRouter.get(
   '/',
   requirePermission('sales.view'),
   asyncHandler(async (req, res) => {
-    const branchIds = scopedBranchIds(req.user!, (req.query.branchId as string) || null);
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 20)));
+    const q = parseQuery(req, { ...paginationQuery(), branchId: objectIdQuery.optional(), search: searchQuery });
+    const branchIds = scopedBranchIds(req.user!, q.branchId ?? null);
+    const { page, limit } = q;
     const filter: Record<string, unknown> = {};
     if (branchIds) filter.branchId = { $in: branchIds };
-    if (req.query.search) filter.number = new RegExp(String(req.query.search), 'i');
+    if (q.search) filter.number = new RegExp(escapeRegExp(q.search), 'i');
     const [sales, total] = await Promise.all([
       Sale.find(filter).sort({ date: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
       Sale.countDocuments(filter),

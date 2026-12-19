@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { dateQuery, objectIdQuery, paginationQuery, parseQuery, parseQueryLoose } from '../../common/query.js';
 import ExcelJS from 'exceljs';
 import { Router, type Request } from 'express';
 import mongoose from 'mongoose';
@@ -28,11 +30,12 @@ interface Scope {
 }
 
 function scope(req: Request): Scope {
-  const branchId = (req.query.branchId as string) || null;
+  const q = parseQueryLoose(req, { branchId: objectIdQuery.optional(), from: dateQuery, to: dateQuery });
+  const branchId = q.branchId ?? null;
   const branchIds = scopedBranchIds(req.user!, branchId);
   const now = new Date();
-  const from = req.query.from ? new Date(String(req.query.from)) : new Date(now.getFullYear(), now.getMonth(), 1);
-  const to = req.query.to ? new Date(String(req.query.to)) : now;
+  const from = q.from ? new Date(q.from) : new Date(now.getFullYear(), now.getMonth(), 1);
+  const to = q.to ? new Date(q.to) : now;
   const match: Record<string, unknown> = { date: { $gte: from, $lte: to } };
   if (branchIds) match.branchId = { $in: branchIds.map(oid) };
   return { branchIds, from, to, match };
@@ -337,36 +340,35 @@ analyticsRouter.get(
 async function salesReport(req: Request) {
   const s = scope(req);
   const match: Record<string, unknown> = { ...s.match };
-  if (req.query.cashierId) match.cashierId = oid(String(req.query.cashierId));
-  if (req.query.paymentStatus) match.paymentStatus = req.query.paymentStatus;
-  if (req.query.customerId) match.customerId = oid(String(req.query.customerId));
+  const q = parseQuery(req, { ...paginationQuery(100, 50), branchId: objectIdQuery.optional(), from: dateQuery, to: dateQuery, cashierId: objectIdQuery.optional(), customerId: objectIdQuery.optional(), productId: objectIdQuery.optional(), categoryId: objectIdQuery.optional(), paymentStatus: z.enum(['paid', 'partial', 'unpaid']).optional(), method: z.enum(['cash', 'bank', 'card']).optional() });
+  if (q.cashierId) match.cashierId = oid(q.cashierId);
+  if (q.paymentStatus) match.paymentStatus = q.paymentStatus;
+  if (q.customerId) match.customerId = oid(q.customerId);
 
-  let saleIds: mongoose.Types.ObjectId[] | null = null;
-  if (req.query.productId || req.query.categoryId) {
+  if (q.productId || q.categoryId) {
     const itemMatch: Record<string, unknown> = {};
-    if (req.query.productId) {
-      const variants = await ProductVariant.find({ productId: req.query.productId }).select('_id').lean();
+    if (q.productId) {
+      const variants = await ProductVariant.find({ productId: q.productId }).select('_id').lean();
       itemMatch.variantId = { $in: variants.map((v) => v._id) };
     }
-    if (req.query.categoryId) {
-      const products = await Product.find({ categoryId: req.query.categoryId }).select('_id').lean();
+    if (q.categoryId) {
+      const products = await Product.find({ categoryId: q.categoryId }).select('_id').lean();
       const variants = await ProductVariant.find({ productId: { $in: products.map((p) => p._id) } }).select('_id').lean();
       itemMatch.variantId = { $in: variants.map((v) => v._id) };
     }
-    saleIds = await SaleItem.distinct('saleId', itemMatch);
+    const saleIds = await SaleItem.distinct('saleId', itemMatch);
     match._id = { $in: saleIds };
   }
-  if (req.query.method) {
+  if (q.method) {
     const paymentSaleIds = await Payment.distinct('saleId', {
-      method: req.query.method,
+      method: q.method,
       type: 'sale',
       date: { $gte: s.from, $lte: s.to },
     });
     match._id = { $in: paymentSaleIds.filter(Boolean) };
   }
 
-  const page = Math.max(1, Number(req.query.page ?? 1));
-  const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 50)));
+  const { page, limit } = q;
   const [rows, total, agg, returnsTotal, byMethod] = await Promise.all([
     Sale.find(match).sort({ date: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     Sale.countDocuments(match),
@@ -435,8 +437,7 @@ analyticsRouter.get(
   '/reports/inventory',
   asyncHandler(async (req, res) => {
     const s = scope(req);
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 50)));
+    const { page, limit } = parseQuery(req, { ...paginationQuery(100, 50), branchId: objectIdQuery.optional(), from: dateQuery, to: dateQuery });
     const filter = s.branchIds ? { branchId: { $in: s.branchIds } } : {};
     const [rows, total, allRows, variants, products, branches, movements] = await Promise.all([
       Inventory.find(filter).skip((page - 1) * limit).limit(limit).lean(),

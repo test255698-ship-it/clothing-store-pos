@@ -1,3 +1,4 @@
+import { objectIdQuery, parseQuery, searchQuery } from '../../common/query.js';
 import { Router } from 'express';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
@@ -17,7 +18,7 @@ import {
   dispatchShippingOrder,
 } from '../shipping/shipping.service.js';
 import { ShippingItem, ShippingOrder } from '../shipping/shipping.model.js';
-import { Exchange, Return, ReturnItem } from './return.model.js';
+import { Exchange, Return } from './return.model.js';
 import { createExchange, createReturn } from './return.service.js';
 
 const objectId = z.string().refine(isValidObjectId, 'معرّف غير صالح');
@@ -56,7 +57,7 @@ returnRouter.get(
   '/',
   requirePermission('returns.view'),
   asyncHandler(async (req, res) => {
-    const branchIds = scopedBranchIds(req.user!, (req.query.branchId as string) || null);
+    const branchIds = scopedBranchIds(req.user!, parseQuery(req, { branchId: objectIdQuery.optional(), limit: z.coerce.number().int().min(1).max(200).optional(), search: searchQuery, status: z.enum(['pending', 'dispatched', 'delivered', 'cancelled']).optional() }).branchId ?? null);
     const filter: Record<string, unknown> = {};
     if (branchIds) filter.branchId = { $in: branchIds };
     const returns = await Return.find(filter).sort({ date: -1 }).limit(100).lean();
@@ -113,7 +114,7 @@ returnRouter.get(
   '/exchanges',
   requirePermission('returns.view'),
   asyncHandler(async (req, res) => {
-    const branchIds = scopedBranchIds(req.user!, (req.query.branchId as string) || null);
+    const branchIds = scopedBranchIds(req.user!, parseQuery(req, { branchId: objectIdQuery.optional(), limit: z.coerce.number().int().min(1).max(200).optional(), search: searchQuery, status: z.enum(['pending', 'dispatched', 'delivered', 'cancelled']).optional() }).branchId ?? null);
     const filter: Record<string, unknown> = {};
     if (branchIds) filter.branchId = { $in: branchIds };
     const exchanges = await Exchange.find(filter).sort({ date: -1 }).limit(100).lean();
@@ -260,10 +261,11 @@ shippingRouter.get(
   '/',
   requirePermission('shipping.view'),
   asyncHandler(async (req, res) => {
-    const branchIds = scopedBranchIds(req.user!, (req.query.branchId as string) || null);
+    const branchIds = scopedBranchIds(req.user!, parseQuery(req, { branchId: objectIdQuery.optional(), limit: z.coerce.number().int().min(1).max(200).optional(), search: searchQuery, status: z.enum(['pending', 'dispatched', 'delivered', 'cancelled']).optional() }).branchId ?? null);
     const filter: Record<string, unknown> = {};
     if (branchIds) filter.branchId = { $in: branchIds };
-    if (req.query.status) filter.status = req.query.status;
+    const { status } = parseQuery(req, { branchId: objectIdQuery.optional(), status: z.enum(['pending', 'dispatched', 'delivered', 'cancelled']).optional() });
+    if (status) filter.status = status;
     const orders = await ShippingOrder.find(filter).sort({ date: -1 }).limit(100).lean();
     const [customers, branches] = await Promise.all([
       Customer.find({ _id: { $in: orders.map((o) => o.customerId) } }).lean(),

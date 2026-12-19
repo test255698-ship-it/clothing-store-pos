@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import { asyncHandler } from '../../common/async-handler.js';
+import { objectIdQuery, paginationQuery, parseQuery } from '../../common/query.js';
 import { ApiError } from '../../common/errors.js';
 import { requireAuth, requirePermission, scopedBranchIds } from '../../common/middleware/auth.js';
 import { Branch } from '../branches/branch.model.js';
@@ -47,13 +48,13 @@ purchaseRouter.get(
   '/',
   requirePermission('purchases.view'),
   asyncHandler(async (req, res) => {
-    const branchIds = scopedBranchIds(req.user!, (req.query.branchId as string) || null);
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 20)));
+    const q = parseQuery(req, { ...paginationQuery(), branchId: objectIdQuery.optional(), supplierId: objectIdQuery.optional(), status: z.enum(['completed', 'cancelled']).optional() });
+    const branchIds = scopedBranchIds(req.user!, q.branchId ?? null);
+    const { page, limit } = q;
     const filter: Record<string, unknown> = {};
     if (branchIds) filter.branchId = { $in: branchIds };
-    if (req.query.supplierId) filter.supplierId = req.query.supplierId;
-    if (req.query.status) filter.status = req.query.status;
+    if (q.supplierId) filter.supplierId = q.supplierId;
+    if (q.status) filter.status = q.status;
     const [purchases, total] = await Promise.all([
       Purchase.find(filter).sort({ date: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
       Purchase.countDocuments(filter),

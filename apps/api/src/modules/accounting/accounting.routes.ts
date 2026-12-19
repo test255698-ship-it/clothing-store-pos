@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { dateQuery, objectIdQuery, parseQuery, parseQueryLoose } from '../../common/query.js';
+import { Router, type Request } from 'express';
 import mongoose, { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import { asyncHandler } from '../../common/async-handler.js';
@@ -8,7 +9,6 @@ import { requireAuth, requirePermission, scopedBranchIds } from '../../common/mi
 import { writeAudit } from '../audit/audit.model.js';
 import { Inventory } from '../inventory/inventory.model.js';
 import { ProductVariant, nextSequence } from '../products/product.model.js';
-import { Payment } from '../purchases/purchase.model.js';
 import { Customer } from '../sales/sale.model.js';
 import { Supplier } from '../suppliers/supplier.model.js';
 import { ACC, Account, JournalEntry } from './accounting.model.js';
@@ -29,13 +29,14 @@ accountingRouter.use(requireAuth);
 
 const objectId = z.string().refine(isValidObjectId, 'معرّف غير صالح');
 
-function reportFilter(req: { query: Record<string, unknown>; user?: Parameters<typeof scopedBranchIds>[0] }): ReportFilter {
-  const branchId = (req.query.branchId as string) || null;
+function reportFilter(req: Request): ReportFilter {
+  const q = parseQueryLoose(req, { branchId: objectIdQuery.optional(), from: dateQuery, to: dateQuery });
+  const branchId = q.branchId ?? null;
   scopedBranchIds(req.user!, branchId);
   return {
     branchId,
-    from: req.query.from ? new Date(String(req.query.from)) : null,
-    to: req.query.to ? new Date(String(req.query.to)) : null,
+    from: q.from ? new Date(q.from) : null,
+    to: q.to ? new Date(q.to) : null,
   };
 }
 
@@ -45,7 +46,7 @@ accountingRouter.get(
   requirePermission('accounting.view'),
   asyncHandler(async (req, res) => {
     await ensureChartOfAccounts();
-    const balances = await accountBalances(reportFilter(req as never));
+    const balances = await accountBalances(reportFilter(req));
     const accounts = await Account.find().sort({ code: 1 }).lean();
     const balanceMap = new Map(balances.map((b) => [b.code, b]));
     res.json({
@@ -119,10 +120,11 @@ accountingRouter.get(
   '/journal',
   requirePermission('accounting.view'),
   asyncHandler(async (req, res) => {
-    const filter = reportFilter(req as never);
+    const filter = reportFilter(req);
     const query: Record<string, unknown> = {};
     if (filter.branchId) query.branchId = filter.branchId;
-    if (req.query.sourceType) query.sourceType = req.query.sourceType;
+    const { sourceType } = parseQuery(req, { branchId: objectIdQuery.optional(), from: dateQuery, to: dateQuery, sourceType: z.string().trim().min(1).max(50).optional() });
+    if (sourceType) query.sourceType = sourceType;
     const entries = await JournalEntry.find(query).sort({ date: -1, createdAt: -1 }).limit(200).lean();
     res.json({
       success: true,
@@ -434,7 +436,7 @@ accountingRouter.get(
   '/expenses',
   requirePermission('expenses.view'),
   asyncHandler(async (req, res) => {
-    const branchIds = scopedBranchIds(req.user!, (req.query.branchId as string) || null);
+    const branchIds = scopedBranchIds(req.user!, parseQueryLoose(req, { branchId: objectIdQuery.optional(), from: dateQuery, to: dateQuery }).branchId ?? null);
     const filter: Record<string, unknown> = {};
     if (branchIds) filter.branchId = { $in: branchIds };
     const expenses = await Expense.find(filter).sort({ date: -1 }).limit(200).lean();
@@ -598,48 +600,49 @@ accountingRouter.get(
   '/reports/trial-balance',
   requirePermission('accounting.view'),
   asyncHandler(async (req, res) => {
-    res.json({ success: true, data: await trialBalance(reportFilter(req as never)) });
+    res.json({ success: true, data: await trialBalance(reportFilter(req)) });
   }),
 );
 accountingRouter.get(
   '/reports/income-statement',
   requirePermission('accounting.view'),
   asyncHandler(async (req, res) => {
-    res.json({ success: true, data: await incomeStatement(reportFilter(req as never)) });
+    res.json({ success: true, data: await incomeStatement(reportFilter(req)) });
   }),
 );
 accountingRouter.get(
   '/reports/balance-sheet',
   requirePermission('accounting.view'),
   asyncHandler(async (req, res) => {
-    res.json({ success: true, data: await balanceSheet(reportFilter(req as never)) });
+    res.json({ success: true, data: await balanceSheet(reportFilter(req)) });
   }),
 );
 accountingRouter.get(
   '/reports/ledger/:accountCode',
   requirePermission('accounting.view'),
   asyncHandler(async (req, res) => {
-    res.json({ success: true, data: await generalLedger(String(req.params.accountCode), reportFilter(req as never)) });
+    res.json({ success: true, data: await generalLedger(String(req.params.accountCode), reportFilter(req)) });
   }),
 );
 accountingRouter.get(
   '/reports/cash-flow',
   requirePermission('accounting.view'),
   asyncHandler(async (req, res) => {
-    res.json({ success: true, data: await cashFlow(reportFilter(req as never)) });
+    res.json({ success: true, data: await cashFlow(reportFilter(req)) });
   }),
 );
 accountingRouter.get(
   '/reports/expenses',
   requirePermission('expenses.view'),
   asyncHandler(async (req, res) => {
-    const branchIds = scopedBranchIds(req.user!, (req.query.branchId as string) || null);
+    const branchIds = scopedBranchIds(req.user!, parseQueryLoose(req, { branchId: objectIdQuery.optional(), from: dateQuery, to: dateQuery }).branchId ?? null);
     const filter: Record<string, unknown> = { status: 'approved' };
     if (branchIds) filter.branchId = { $in: branchIds };
-    if (req.query.from || req.query.to) {
+    const range = parseQuery(req, { branchId: objectIdQuery.optional(), from: dateQuery, to: dateQuery });
+    if (range.from || range.to) {
       filter.date = {
-        ...(req.query.from ? { $gte: new Date(String(req.query.from)) } : {}),
-        ...(req.query.to ? { $lte: new Date(String(req.query.to)) } : {}),
+        ...(range.from ? { $gte: new Date(range.from) } : {}),
+        ...(range.to ? { $lte: new Date(range.to) } : {}),
       };
     }
     const grouped = await Expense.aggregate([

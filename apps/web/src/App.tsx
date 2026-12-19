@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useIsFetching, useIsMutating } from '@tanstack/react-query';
 import { Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
-import { Card, ErrorNote, Field, GhostButton, Modal, PageTitle, PrimaryButton, inputClass } from './components/ui';
+import { ErrorNote, Field, GhostButton, Modal, PrimaryButton, inputClass } from './components/ui';
 import { AuthProvider, useAuth } from './features/auth/auth';
 import LoginPage from './features/auth/LoginPage';
 import BranchesPage from './features/admin/BranchesPage';

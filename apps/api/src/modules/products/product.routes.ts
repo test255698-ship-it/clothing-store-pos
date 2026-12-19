@@ -3,6 +3,7 @@ import { Router } from 'express';
 import mongoose, { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import { asyncHandler } from '../../common/async-handler.js';
+import { escapeRegExp, objectIdQuery, paginationQuery, parseQuery, searchQuery } from '../../common/query.js';
 import { canAccessBranch, hasPermission } from '../../common/auth-context.js';
 import { ApiError } from '../../common/errors.js';
 import { requireAuth, requirePermission, scopedBranchIds } from '../../common/middleware/auth.js';
@@ -88,21 +89,21 @@ productRouter.get(
   '/',
   requirePermission('products.view'),
   asyncHandler(async (req, res) => {
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 20)));
-    const search = String(req.query.search ?? '').trim();
+    const q = parseQuery(req, { ...paginationQuery(), search: searchQuery, categoryId: objectIdQuery.optional(), status: z.enum(['active', 'inactive']).optional(), branchId: objectIdQuery.optional() });
+    const { page, limit } = q;
+    const search = q.search ?? '';
     const filter: Record<string, unknown> = {};
-    if (req.query.categoryId) filter.categoryId = req.query.categoryId;
-    if (req.query.status) filter.status = req.query.status;
+    if (q.categoryId) filter.categoryId = q.categoryId;
+    if (q.status) filter.status = q.status;
     if (search) {
       const variantMatch = await ProductVariant.find({
-        $or: [{ barcode: search }, { sku: new RegExp(search, 'i') }],
+        $or: [{ barcode: search }, { sku: new RegExp(escapeRegExp(search), 'i') }],
       })
         .select('productId')
         .lean();
       filter.$or = [
-        { name: new RegExp(search, 'i') },
-        { sku: new RegExp(search, 'i') },
+        { name: new RegExp(escapeRegExp(search), 'i') },
+        { sku: new RegExp(escapeRegExp(search), 'i') },
         { _id: { $in: variantMatch.map((v) => v.productId) } },
       ];
     }
@@ -110,7 +111,7 @@ productRouter.get(
       Product.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
       Product.countDocuments(filter),
     ]);
-    const branchIds = scopedBranchIds(req.user!, (req.query.branchId as string) || null);
+    const branchIds = scopedBranchIds(req.user!, q.branchId ?? null);
     const variants = await ProductVariant.find({ productId: { $in: products.map((p) => p._id) } }).lean();
     const stockMap = await getStockMap(variants.map((v) => String(v._id)), branchIds);
     const includeCost = hasPermission(req.user!, 'reports.profit.view') || hasPermission(req.user!, 'products.manage');
@@ -149,7 +150,7 @@ productRouter.get(
     if (!variant) throw ApiError.notFound('لا يوجد صنف بهذا الباركود');
     const product = await Product.findById(variant.productId).lean();
     if (!product || product.status !== 'active') throw ApiError.notFound('المنتج غير مفعّل');
-    const branchIds = scopedBranchIds(req.user!, (req.query.branchId as string) || null);
+    const branchIds = scopedBranchIds(req.user!, parseQuery(req, { branchId: objectIdQuery.optional() }).branchId ?? null);
     const stockMap = await getStockMap([String(variant._id)], branchIds);
     const includeCost = hasPermission(req.user!, 'products.manage');
     res.json({
@@ -174,7 +175,7 @@ productRouter.get(
     const product = await Product.findById(req.params.id).lean();
     if (!product) throw ApiError.notFound('المنتج غير موجود');
     const variants = await ProductVariant.find({ productId: product._id }).sort({ color: 1, size: 1 }).lean();
-    const branchIds = scopedBranchIds(req.user!, (req.query.branchId as string) || null);
+    const branchIds = scopedBranchIds(req.user!, parseQuery(req, { branchId: objectIdQuery.optional() }).branchId ?? null);
     const stockMap = await getStockMap(variants.map((v) => String(v._id)), branchIds);
     const includeCost = hasPermission(req.user!, 'reports.profit.view') || hasPermission(req.user!, 'products.manage');
     res.json({
@@ -210,7 +211,8 @@ productRouter.get(
   asyncHandler(async (req, res) => {
     const product = await Product.findById(req.params.id).lean();
     if (!product) throw ApiError.notFound('المنتج غير موجود');
-    const variantIds = String(req.query.variantIds ?? '').split(',').filter(Boolean);
+    const { variantIds: variantIdsRaw } = parseQuery(req, { variantIds: z.string().max(2000).optional() });
+    const variantIds = (variantIdsRaw ?? '').split(',').filter(Boolean);
     const filter: Record<string, unknown> = { productId: product._id, isActive: true };
     if (variantIds.length > 0) filter._id = { $in: variantIds };
     const variants = await ProductVariant.find(filter).sort({ color: 1, size: 1 }).lean();

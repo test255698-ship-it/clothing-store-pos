@@ -5,3 +5,8 @@ data/
 *.log
 .DS_Store
 coverage/
+backups/
+uploads/
+screenshots/
+**/backups/
+**/uploads/

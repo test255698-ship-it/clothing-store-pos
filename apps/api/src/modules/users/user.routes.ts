@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import { asyncHandler } from '../../common/async-handler.js';
+import { escapeRegExp, paginationQuery, parseQuery, searchQuery } from '../../common/query.js';
 import { ApiError } from '../../common/errors.js';
 import { requireAuth, requirePermission } from '../../common/middleware/auth.js';
 import { writeAudit } from '../audit/audit.model.js';
@@ -67,11 +68,9 @@ userRouter.get(
   '/',
   requirePermission('users.view'),
   asyncHandler(async (req, res) => {
-    const page = Math.max(1, Number(req.query.page ?? 1));
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit ?? 20)));
-    const search = String(req.query.search ?? '').trim();
+    const { page, limit, search = '' } = parseQuery(req, { ...paginationQuery(), search: searchQuery });
     const filter: Record<string, unknown> = {};
-    if (search) filter.$or = [{ name: new RegExp(search, 'i') }, { username: new RegExp(search, 'i') }];
+    if (search) filter.$or = [{ name: new RegExp(escapeRegExp(search), 'i') }, { username: new RegExp(escapeRegExp(search), 'i') }];
     // Branch-scoped managers only see users of their branches (super admin sees all).
     if (!req.user!.isSuperAdmin) {
       filter.$or = [...((filter.$or as unknown[]) ?? []), { branchIds: { $in: req.user!.branchIds } }];

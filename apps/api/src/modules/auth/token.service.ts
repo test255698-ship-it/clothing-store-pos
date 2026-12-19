@@ -77,8 +77,20 @@ export async function rotateSession(
   }
   if (existing.expiresAt.getTime() < Date.now()) return null;
 
-  existing.revokedAt = new Date();
-  await existing.save();
+  // Atomic claim: only one concurrent rotation of this token can win.
+  const claimed = await RefreshToken.findOneAndUpdate(
+    { _id: existing._id, revokedAt: null },
+    { revokedAt: new Date() },
+    { new: true },
+  );
+  if (!claimed) {
+    // Lost the race = token already rotated by a concurrent request; treat as reuse.
+    await RefreshToken.updateMany(
+      { familyId: existing.familyId, revokedAt: null },
+      { revokedAt: new Date() },
+    );
+    return null;
+  }
 
   const userId = String(existing.userId);
   const refreshToken = await issueRefreshToken(env, userId, existing.familyId, meta);
@@ -122,7 +134,8 @@ export function setAuthCookies(
   });
 }
 
-export function clearAuthCookies(res: Response): void {
-  res.clearCookie(ACCESS_COOKIE, { path: '/api' });
-  res.clearCookie(REFRESH_COOKIE, { path: '/api/v1/auth' });
+export function clearAuthCookies(res: Response, env?: Env): void {
+  const secure = env?.NODE_ENV === 'production';
+  res.clearCookie(ACCESS_COOKIE, { path: '/api', httpOnly: true, secure, sameSite: 'lax' });
+  res.clearCookie(REFRESH_COOKIE, { path: '/api/v1/auth', httpOnly: true, secure, sameSite: 'lax' });
 }

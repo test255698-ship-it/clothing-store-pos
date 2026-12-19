@@ -108,7 +108,7 @@ async function sale(items, payments, customerId) {
 await sale([{ variantId: pick(0).id, quantity: 2 }], [{ method: 'cash', amount: pick(0).price * 2 }]);
 await sale([{ variantId: pick(5).id, quantity: 1 }, { variantId: pick(9).id, quantity: 1 }],
   [{ method: 'card', amount: pick(5).price + pick(9).price }], customers[1]);
-const credit = await sale([{ variantId: pick(12).id, quantity: 1 }], [], customers[0]);
+await sale([{ variantId: pick(12).id, quantity: 1 }], [], customers[0]);
 await sale([{ variantId: pick(20).id, quantity: 2 }],
   [{ method: 'cash', amount: pick(20).price }], customers[2]); // partial
 await sale([{ variantId: pick(3).id, quantity: 3 }], [{ method: 'cash', amount: pick(3).price * 3 }]);

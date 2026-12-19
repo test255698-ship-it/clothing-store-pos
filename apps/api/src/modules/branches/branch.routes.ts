@@ -1,3 +1,4 @@
+import { objectIdQuery, parseQuery } from '../../common/query.js';
 import { Router } from 'express';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
@@ -41,7 +42,7 @@ branchRouter.get(
   '/',
   requirePermission('branches.view'),
   asyncHandler(async (req, res) => {
-    const ids = scopedBranchIds(req.user!, (req.query.branchId as string) || null);
+    const ids = scopedBranchIds(req.user!, parseQuery(req, { branchId: objectIdQuery.optional() }).branchId ?? null);
     const filter: Record<string, unknown> = {};
     if (ids) filter._id = { $in: ids };
     const branches = await Branch.find(filter).sort({ isMain: -1, name: 1 }).lean();

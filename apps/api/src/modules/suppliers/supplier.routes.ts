@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { isValidObjectId } from 'mongoose';
 import { z } from 'zod';
 import { asyncHandler } from '../../common/async-handler.js';
+import { escapeRegExp, parseQuery, searchQuery } from '../../common/query.js';
 import { ApiError } from '../../common/errors.js';
 import { requireAuth, requirePermission } from '../../common/middleware/auth.js';
 import { writeAudit } from '../audit/audit.model.js';
@@ -35,9 +36,9 @@ supplierRouter.get(
   '/',
   requirePermission('suppliers.view'),
   asyncHandler(async (req, res) => {
-    const search = String(req.query.search ?? '').trim();
+    const { search = '' } = parseQuery(req, { search: searchQuery });
     const filter: Record<string, unknown> = {};
-    if (search) filter.$or = [{ name: new RegExp(search, 'i') }, { phone: new RegExp(search, 'i') }];
+    if (search) filter.$or = [{ name: new RegExp(escapeRegExp(search), 'i') }, { phone: new RegExp(escapeRegExp(search), 'i') }];
     const suppliers = await Supplier.find(filter).sort({ name: 1 }).lean();
     res.json({ success: true, data: suppliers.map((s) => serialize(s as unknown as Record<string, unknown>)) });
   }),
