@@ -90,7 +90,8 @@ export default function PosPage() {
       />
       <p className="mb-4 text-sm text-slate-600">
         وردية مفتوحة منذ {new Date(register.data.openedAt).toLocaleTimeString('ar')} · رصيد افتتاحي {formatMoney(register.data.openingCash)}
-        {selectedBranchId === 'all' && ' · تعرض فرعك الأول — اختر فرعًا محددًا من الأعلى للتبديل'}
+        · فرع الوردية: {me?.branches.find((b) => b.id === effectiveBranchId)?.name ?? ''}
+        {selectedBranchId !== 'all' && selectedBranchId !== effectiveBranchId && ' · تنبيه: البيع يتم على فرع الوردية لا الفرع المختار من الأعلى — أغلق الوردية وافتحها على الفرع الصحيح للتبديل'}
       </p>
       <div className="grid gap-5 lg:grid-cols-5">
         <div className="lg:col-span-3">
