@@ -7,7 +7,7 @@ import { useAuth } from '../auth/auth';
 import { ReceiptView } from './Receipt';
 
 interface ProductRow { id: string; name: string; sku: string; images: string[]; salePrice: number; totalStock: number }
-interface VariantRow { id: string; color: string; size: string; barcode: string; salePrice: number; stock: { branchId: string; quantity: number }[] }
+interface VariantRow { totalStock?: number; id: string; color: string; size: string; barcode: string; salePrice: number; stock: { branchId: string; quantity: number; reservedQuantity?: number }[] }
 interface CartLine { variantId: string; name: string; color: string; size: string; price: number; quantity: number; available: number }
 interface Register { id: string; branchId: string; openingCash: number; openedAt: string }
 interface Customer { id: string; name: string; phone: string; balance: number }
@@ -56,7 +56,8 @@ export default function PosPage() {
       const found = await apiGet<{ variant: VariantRow & { productName: string }; product: { name: string } }>(
         `/api/v1/products/barcode/${encodeURIComponent(barcode)}?branchId=${effectiveBranchId}`,
       );
-      const available = found.variant.stock.find((s) => s.branchId === effectiveBranchId)?.quantity ?? 0;
+      const row = found.variant.stock.find((s) => s.branchId === effectiveBranchId);
+      const available = row ? row.quantity - (row.reservedQuantity ?? 0) : 0;
       addLine({
         variantId: found.variant.id,
         name: found.product.name,
@@ -247,14 +248,15 @@ function VariantPicker({ product, branchId, onClose, onPick }: {
   onPick: (line: Omit<CartLine, 'quantity'>) => void;
 }) {
   const detail = useQuery({
-    queryKey: ['pos-product', product.id],
-    queryFn: () => apiGet<{ variants: VariantRow[] }>(`/api/v1/products/${product.id}`),
+    queryKey: ['pos-product', product.id, branchId],
+    queryFn: () => apiGet<{ variants: VariantRow[] }>(`/api/v1/products/${product.id}?branchId=${branchId}`),
   });
   return (
     <Modal title={`${product.name} — اختر اللون والمقاس`} onClose={onClose}>
       <div className="grid grid-cols-2 gap-2">
         {detail.data?.variants.map((v) => {
-          const available = v.stock.find((s) => s.branchId === branchId)?.quantity ?? 0;
+          const row = v.stock.find((s) => s.branchId === branchId);
+          const available = row ? row.quantity - (row.reservedQuantity ?? 0) : v.totalStock ?? 0;
           return (
             <button
               key={v.id}

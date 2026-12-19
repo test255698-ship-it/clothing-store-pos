@@ -40,3 +40,42 @@ div:has(> table) {
 td {
   unicode-bidi: plaintext;
 }
+
+/* ---- Loading spinner ---- */
+.loading-bar {
+  position: sticky; top: 0; z-index: 40;
+  display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.45rem 1.25rem; font-size: 0.85rem; color: #1d4ed8;
+  background: linear-gradient(90deg, #dbeafe, #eff6ff, #dbeafe);
+  background-size: 200% 100%; animation: loading-slide 1.2s linear infinite;
+}
+@keyframes loading-slide { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.spinner {
+  width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
+  border: 3px solid #bfdbfe; border-top-color: #2563eb;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---- Design polish ---- */
+aside { background: linear-gradient(180deg, #0f172a 0%, #1e3a5f 100%) !important; }
+section { transition: box-shadow 0.2s ease; }
+button { transition: all 0.15s ease; }
+input, select, textarea { transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15); }
+
+/* ---- Print / PDF ---- */
+@media print {
+  @page { size: A4; margin: 14mm 12mm; }
+  body { background: #fff !important; color: #000; font-size: 12px; }
+  aside, header, .loading-bar, button, .print\:hidden { display: none !important; }
+  main { max-width: none !important; padding: 0 !important; }
+  section { box-shadow: none !important; ring: none; border: 1px solid #cbd5e1; break-inside: avoid; }
+  table { min-width: 0 !important; width: 100%; font-size: 11px; }
+  thead { display: table-header-group; }
+  thead th { background: #1e3a5f !important; color: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  th, td { padding: 0.4rem 0.55rem; border: 1px solid #cbd5e1; white-space: normal; }
+  tbody tr:nth-child(even) { background: #f1f5f9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  tr { break-inside: avoid; }
+  h1 { font-size: 18px; border-bottom: 2px solid #1e3a5f; padding-bottom: 6px; }
+}

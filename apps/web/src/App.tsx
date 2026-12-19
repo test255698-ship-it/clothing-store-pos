@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useIsFetching, useIsMutating } from '@tanstack/react-query';
 import { Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
 import { Card, ErrorNote, Field, GhostButton, Modal, PageTitle, PrimaryButton, inputClass } from './components/ui';
 import { AuthProvider, useAuth } from './features/auth/auth';
@@ -58,6 +59,7 @@ function ChangePasswordModal({ onClose }: { onClose: () => void }) {
 }
 
 function Shell({ children }: { children: ReactNode }) {
+  const busy = useIsFetching() + useIsMutating() > 0;
   const { me, logout, selectedBranchId, setSelectedBranchId } = useAuth();
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
@@ -135,6 +137,7 @@ function Shell({ children }: { children: ReactNode }) {
             <button className="font-semibold underline" onClick={() => setShowPassword(true)}>تغيير الآن</button>
           </div>
         )}
+        {busy && (<div className="loading-bar" role="status" aria-label="جارٍ التحميل"><span className="spinner" /> جارٍ تحميل البيانات…</div>)}
         <main className="mx-auto max-w-6xl px-5 py-6">{children}</main>
       </div>
       {showPassword && <ChangePasswordModal onClose={() => setShowPassword(false)} />}

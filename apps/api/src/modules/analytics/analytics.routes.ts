@@ -723,6 +723,36 @@ analyticsRouter.get(
       throw ApiError.notFound('تقرير غير معروف للتصدير');
     }
 
+
+    // ---- Workbook styling: RTL, title, styled header, banded rows, totals ----
+    sheet.views = [{ rightToLeft: true, state: 'frozen', ySplit: 2 }];
+    sheet.insertRow(1, [`تقرير ${report === 'sales' ? 'المبيعات' : 'المخزون'} — ${new Date().toLocaleDateString('ar-PS')}`]);
+    sheet.mergeCells(1, 1, 1, sheet.columns.length);
+    const title = sheet.getRow(1);
+    title.font = { bold: true, size: 14, color: { argb: 'FFFFFFFF' } };
+    title.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
+    title.alignment = { horizontal: 'center', vertical: 'middle' };
+    title.height = 28;
+    const header = sheet.getRow(2);
+    header.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2563EB' } };
+    header.alignment = { horizontal: 'center', vertical: 'middle' };
+    header.height = 22;
+    sheet.autoFilter = { from: { row: 2, column: 1 }, to: { row: 2, column: sheet.columns.length } };
+    sheet.eachRow((row, rowNumber) => {
+      if (rowNumber <= 2) return;
+      const isTotal = ['الإجمالي', 'المرتجعات', 'صافي المبيعات'].includes(String(row.getCell(1).value ?? ''));
+      row.eachCell((cell) => {
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.border = { top: { style: 'thin', color: { argb: 'FFCBD5E1' } }, bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } }, left: { style: 'thin', color: { argb: 'FFCBD5E1' } }, right: { style: 'thin', color: { argb: 'FFCBD5E1' } } };
+        if (typeof cell.value === 'number') cell.numFmt = '#,##0.00';
+        if (isTotal) { cell.font = { bold: true }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } }; }
+        else if (rowNumber % 2 === 0) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+      });
+    });
+    sheet.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+    sheet.pageSetup.printTitlesRow = '1:2';
+
     const buffer = await workbook.xlsx.writeBuffer();
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${report}-report.xlsx"`);
