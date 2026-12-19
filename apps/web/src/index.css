@@ -9,3 +9,34 @@ body {
   background-color: #f6f7f9;
   color: #14213d;
 }
+
+/* ---- Tables: clear separated columns on every screen size ---- */
+table {
+  border-collapse: collapse;
+  min-width: 640px;
+}
+thead th {
+  background-color: #f1f5f9;
+  color: #475569;
+  font-weight: 700;
+  text-align: start;
+}
+th,
+td {
+  padding: 0.65rem 0.9rem;
+  white-space: nowrap;
+  vertical-align: middle;
+  border-bottom: 1px solid #e2e8f0;
+}
+tbody tr:hover {
+  background-color: #f8fafc;
+}
+/* Any card/div directly wrapping a table scrolls horizontally instead of squashing columns */
+section:has(> table),
+div:has(> table) {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+td {
+  unicode-bidi: plaintext;
+}

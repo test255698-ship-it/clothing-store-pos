@@ -26,7 +26,7 @@ export function formatMoney(minor: number, currency = 'ILS', locale = 'ar-PS'): 
     style: 'currency',
     currency,
     minimumFractionDigits: 2,
-  }).format(minor / 100);
+  }).format(minor === 0 ? 0 : minor / 100);
 }
 
 /** Percentage of an amount, rounded half-up to the nearest minor unit. */
