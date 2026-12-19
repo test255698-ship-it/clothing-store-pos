@@ -24,10 +24,12 @@ export default function PosPage() {
   const idempotencyKey = useRef(crypto.randomUUID());
 
   const register = useQuery({ queryKey: ['register-current'], queryFn: () => apiGet<Register | null>('/api/v1/registers/current') });
+  // Selling always happens on the open shift's branch, whatever the top selector shows.
+  const effectiveBranchId = register.data?.branchId ?? branchId;
   const products = useQuery({
-    queryKey: ['pos-products', search, branchId],
-    queryFn: () => apiGet<ProductRow[]>(`/api/v1/products?limit=60&status=active&branchId=${branchId}&search=${encodeURIComponent(search)}`),
-    enabled: !!branchId,
+    queryKey: ['pos-products', search, effectiveBranchId],
+    queryFn: () => apiGet<ProductRow[]>(`/api/v1/products?limit=60&status=active&branchId=${effectiveBranchId}&search=${encodeURIComponent(search)}`),
+    enabled: !!effectiveBranchId,
   });
 
   const addLine = (line: Omit<CartLine, 'quantity'>) => {
@@ -52,9 +54,9 @@ export default function PosPage() {
   const scanBarcode = async (barcode: string) => {
     try {
       const found = await apiGet<{ variant: VariantRow & { productName: string }; product: { name: string } }>(
-        `/api/v1/products/barcode/${encodeURIComponent(barcode)}?branchId=${branchId}`,
+        `/api/v1/products/barcode/${encodeURIComponent(barcode)}?branchId=${effectiveBranchId}`,
       );
-      const available = found.variant.stock.find((s) => s.branchId === branchId)?.quantity ?? 0;
+      const available = found.variant.stock.find((s) => s.branchId === effectiveBranchId)?.quantity ?? 0;
       addLine({
         variantId: found.variant.id,
         name: found.product.name,
@@ -127,7 +129,7 @@ export default function PosPage() {
           <CheckoutPanel
             cart={cart}
             setCart={setCart}
-            branchId={branchId}
+            branchId={effectiveBranchId}
             idempotencyKey={idempotencyKey}
             onSold={(saleId) => {
               setCart([]);
@@ -142,7 +144,7 @@ export default function PosPage() {
       {picking && (
         <VariantPicker
           product={picking}
-          branchId={branchId}
+          branchId={effectiveBranchId}
           onClose={() => setPicking(null)}
           onPick={(line) => { addLine(line); setPicking(null); }}
         />
