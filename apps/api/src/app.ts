@@ -43,7 +43,14 @@ export function createApp(env: Env): Express {
   app.use('/api/v1', createApiRouter());
 
   // Production: serve the built frontend from the same origin (cookies stay first-party).
-  const webDist = process.env.WEB_DIST ?? path.resolve(process.cwd(), '../web/dist');
+  const webDist =
+    process.env.WEB_DIST ??
+    [
+      path.resolve(process.cwd(), 'apps/web/dist'),
+      path.resolve(process.cwd(), '../web/dist'),
+      path.resolve(process.cwd(), 'web/dist'),
+    ].find((candidate) => existsSync(candidate)) ??
+    path.resolve(process.cwd(), 'apps/web/dist');
   if (env.NODE_ENV === 'production' && existsSync(webDist)) {
     app.use(express.static(webDist, { maxAge: '1d' }));
     app.get(/^(?!\/api\/|\/uploads\/).*/, (_req, res) => {
