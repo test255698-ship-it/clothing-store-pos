@@ -63,6 +63,7 @@ function Shell({ children }: { children: ReactNode }) {
   const { me, logout, selectedBranchId, setSelectedBranchId } = useAuth();
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const links = [
     { to: '/', label: 'اللوحة', show: true },
     { to: '/pos', label: 'نقطة البيع', show: can(me?.user, 'sales.create') },
@@ -117,6 +118,7 @@ function Shell({ children }: { children: ReactNode }) {
       <div className="min-w-0 flex-1">
         <header className="flex items-center justify-between border-b bg-white px-5 py-3 print:hidden">
           <div className="flex items-center gap-2 text-sm">
+            <button aria-label="فتح القائمة" onClick={() => setMenuOpen(true)} className="rounded-lg bg-blue-600 px-3 py-2 text-lg leading-none text-white md:hidden">☰</button>
             <span className="text-slate-500">الفرع:</span>
             <select
               className="rounded-lg border border-slate-300 px-2 py-1.5"
@@ -140,6 +142,31 @@ function Shell({ children }: { children: ReactNode }) {
         {busy && (<div className="loading-bar" role="status" aria-label="جارٍ التحميل"><span className="spinner" /> جارٍ تحميل البيانات…</div>)}
         <main className="mx-auto max-w-6xl px-5 py-6">{children}</main>
       </div>
+
+      {menuOpen && (
+        <div className="fixed inset-0 z-50 md:hidden print:hidden">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setMenuOpen(false)} />
+          <aside className="absolute inset-y-0 right-0 flex w-72 max-w-[85vw] flex-col overflow-y-auto bg-slate-900 p-5 text-white shadow-2xl">
+            <div className="mb-1 flex items-center justify-between">
+              <p className="text-lg font-bold">محل الملابس — POS</p>
+              <button aria-label="إغلاق القائمة" onClick={() => setMenuOpen(false)} className="rounded-lg px-2 py-1 text-xl text-slate-300 hover:bg-slate-800">✕</button>
+            </div>
+            <p className="mb-5 text-xs text-slate-400">{me?.user.name} · {me?.user.roleName}</p>
+            <nav className="space-y-1">
+              {links.map((l) => (
+                <NavLink key={l.to} to={l.to} end={l.to === '/'} onClick={() => setMenuOpen(false)}
+                  className={({ isActive }) => `block rounded-lg px-3 py-2.5 text-sm ${isActive ? 'bg-blue-600 font-semibold' : 'text-slate-300 hover:bg-slate-800'}`}>
+                  {l.label}
+                </NavLink>
+              ))}
+            </nav>
+            <div className="mt-auto space-y-3 pt-6 text-sm">
+              <button className="block text-slate-300" onClick={() => { setMenuOpen(false); setShowPassword(true); }}>تغيير كلمة المرور</button>
+              <button className="block text-slate-300" onClick={async () => { await logout(); navigate('/login'); }}>تسجيل الخروج</button>
+            </div>
+          </aside>
+        </div>
+      )}
       {showPassword && <ChangePasswordModal onClose={() => setShowPassword(false)} />}
     </div>
   );
